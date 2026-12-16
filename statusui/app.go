@@ -14,7 +14,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -32,10 +31,12 @@ import (
 
 // App is the object Wails binds to the page.
 type App struct {
-	ctx     context.Context
-	cfgMu   sync.Mutex
-	cfg     policy.Config
-	cfgPath string
+	ctx      context.Context
+	safariMu sync.Mutex
+	safariOn bool
+	cfgMu    sync.Mutex
+	cfg      policy.Config
+	cfgPath  string
 }
 
 // Status is everything the window shows, in one round trip.
@@ -70,7 +71,8 @@ type Status struct {
 	BlockUnsupported bool           `json:"blockUnsupported"`
 	Unmanaged        []UnmanagedRow `json:"unmanaged"`
 	CanBlockBrowsers bool           `json:"canBlockBrowsers"`
-	SafariScreenTime bool           `json:"safariScreenTime"`
+	SafariAvailable  bool           `json:"safariAvailable"`
+	SafariOn         bool           `json:"safariOn"`
 	// UnmanagedScanned reports whether the machine could be scanned at all. On a
 	// machine the guard never looked at, "no browser is unreachable" would be
 	// reassurance the window made up.
@@ -185,7 +187,8 @@ func (a *App) GetStatus() Status {
 		Browsers:            browsers,
 		BlockUnsupported:    policy.BrowserBlockingSupported() && cfg.BlockUnsupported,
 		CanBlockBrowsers:    policy.BrowserBlockingSupported(),
-		SafariScreenTime:    runtime.GOOS == "darwin",
+		SafariAvailable:     safariAvailable,
+		SafariOn:            a.safariEnabled(),
 		Unmanaged:           unmanaged,
 		UnmanagedScanned:    policy.BrowserScanSupported(),
 		PrivateBrowsing:     cfg.Hardened().PrivateBrowsing,
@@ -260,7 +263,11 @@ func verdict(s Status, locked, present int) (bool, string, string) {
 	// Locked everywhere it can be - now the two holes beside it.
 	var holes []string
 	if runtime.GOOS == "darwin" && !s.UnmanagedScanned {
-		holes = append(holes, "Safari restrictions are managed in Screen Time")
+		if s.SafariOn {
+			holes = append(holes, "Safari can delay a quit request")
+		} else {
+			holes = append(holes, "Safari is outside Guard’s extension policies")
+		}
 	}
 	if s.PrivateBrowsingOpen {
 		holes = append(holes, "private windows carry none of them")
@@ -313,14 +320,22 @@ func (a *App) SetBlockUnsupported(on bool, password string) ActionResult {
 	return a.execGuard(append(args, verb), msg)
 }
 
-// OpenSafariScreenTime opens the pane where macOS manages Safari restrictions.
-func (a *App) OpenSafariScreenTime() ActionResult {
-	if runtime.GOOS != "darwin" {
-		return ActionResult{Message: "Safari Screen Time settings are available on macOS."}
+func (a *App) safariEnabled() bool {
+	a.safariMu.Lock()
+	defer a.safariMu.Unlock()
+	return a.safariOn
+}
+
+// SetSafariAutoQuit controls a session-only observer in the status window.
+func (a *App) SetSafariAutoQuit(on bool) ActionResult {
+	if !safariAvailable {
+		return ActionResult{Message: "Safari auto-quit is unavailable on this platform."}
 	}
-	const pane = "x-apple.systempreferences:com.apple.Screen-Time-Settings.extension"
-	if err := exec.Command("/usr/bin/open", pane).Run(); err != nil {
-		return ActionResult{Message: "Open System Settings and select Screen Time to restrict Safari."}
+	a.safariMu.Lock()
+	defer a.safariMu.Unlock()
+	a.safariOn = watchSafari(on)
+	if a.safariOn != on {
+		return ActionResult{Message: "Could not change Safari auto-quit."}
 	}
 	return ActionResult{OK: true}
 }

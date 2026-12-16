@@ -200,7 +200,6 @@
       <div class="body">
         <div class="lbl" id="unmanaged-label">Block browsers we cannot reach</div>
         <div class="sub" id="unmanaged-sub"></div>
-        <button class="link sub" id="safari-screen-time" type="button" hidden>Open Safari restrictions</button>
       </div>
       <button class="toggle" id="tg-browsers" role="switch" aria-labelledby="unmanaged-label" aria-describedby="unmanaged-sub" aria-checked="false" disabled></button>
     </div>
@@ -568,8 +567,9 @@
     // The two settings.
     const loose = (s.unmanaged || []).filter(function (u) { return !u.blocked; });
     const sub = $('unmanaged-sub');
-    if (s.safariScreenTime) {
-      sub.textContent = 'For Safari, use Screen Time → Content & Privacy → App & Feature Restrictions.';
+    if (s.safariAvailable) {
+      $('unmanaged-label').textContent = 'Automatically quit Safari';
+      sub.textContent = 'Asks Safari to quit now and on launch while Guard’s window is open or minimized. Safari can delay quitting.';
       sub.className = 'sub';
     } else if (!s.canBlockBrowsers) {
       sub.textContent = 'Browser blocking is unavailable on this platform.';
@@ -588,9 +588,8 @@
       sub.textContent = (s.unmanaged || []).map(function (u) { return u.label; }).join(', ') + ' blocked.';
       sub.className = 'sub';
     }
-    $('safari-screen-time').hidden = !s.safariScreenTime;
-    $('tg-browsers').disabled = !s.canBlockBrowsers;
-    setToggle($('tg-browsers'), !!s.canBlockBrowsers && !!s.blockUnsupported);
+    $('tg-browsers').disabled = !s.safariAvailable && !s.canBlockBrowsers;
+    setToggle($('tg-browsers'), s.safariAvailable ? s.safariOn : s.canBlockBrowsers && s.blockUnsupported);
 
     const psub = $('private-sub');
     if (s.privateBrowsingOpen) {
@@ -651,19 +650,21 @@
       function (pw) { return window.go.main.App.DisableExtension(e.name, pw); });
   }
 
-  $('tg-browsers').addEventListener('click', function () {
-    if (!bound() || !current.canBlockBrowsers) { return; }
+  $('tg-browsers').addEventListener('click', async function () {
+    if (!bound() || !current) { return; }
+    if (current.safariAvailable) {
+      this.disabled = true;
+      try { report(await window.go.main.App.SetSafariAutoQuit(!current.safariOn)); }
+      catch (e) { setMsg(String(e), 'bad'); }
+      await refresh();
+      return;
+    }
+    if (!current.canBlockBrowsers) { return; }
     const on = !current.blockUnsupported;
     guarded(on,
       'Let other browsers run?',
       'A browser the guard cannot reach carries none of the locked extensions.',
       function (pw) { return window.go.main.App.SetBlockUnsupported(on, pw); });
-  });
-
-  $('safari-screen-time').addEventListener('click', async function () {
-    if (!bound() || !current.safariScreenTime) { return; }
-    try { report(await window.go.main.App.OpenSafariScreenTime()); }
-    catch (e) { setMsg(String(e), 'bad'); }
   });
 
   $('tg-private').addEventListener('click', function () {

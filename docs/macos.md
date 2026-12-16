@@ -75,12 +75,12 @@ under it. That happens only when something actually changed.
 
 Said here rather than discovered later:
 
-- **Safari.** Use **Open Safari restrictions** in the status window to open
-  Screen Time. In **Content & Privacy → App & Feature Restrictions**, turn off
-  **Safari** where available. On macOS versions without that switch, use
-  **App Limits** for Safari and enable **Block at End of Limit**. macOS manages
-  these settings separately from Guard.
-  [Apple's Screen Time guide](https://support.apple.com/guide/mac-help/mchl3a19a9e7/mac)
+- **Safari.** Turn on **Automatically quit Safari** to request a normal quit
+  immediately and whenever Safari launches in your login session. Keep the
+  status window open or minimized. Closing the app ends the observer, and the
+  switch starts off each time. Safari can briefly open or delay quitting for a
+  prompt. This control is independent of daemon pause and extension settings.
+  It does not deny launches or enforce Safari extension policy.
 - **Unreachable-browser blocking** generally, for the same reason: the Windows
   mechanism (Image File Execution Options) has no counterpart here. The status
   window disables the general browser-blocking switch on macOS. The
