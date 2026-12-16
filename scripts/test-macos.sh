@@ -12,6 +12,10 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/extension-guard-test.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 cd "$root"
 
+# Compile the AppKit timer with a fake workspace to exercise repeat launches.
+clang -fblocks -framework AppKit -I statusui statusui/testdata/browserquit.m -o "$work/browserquit-test"
+"$work/browserquit-test"
+
 go vet ./...
 go test -count=1 -race -covermode=atomic -coverprofile="$work/coverage.out" ./...
 go tool cover -func="$work/coverage.out" | awk 'END { print "Total Go statement coverage: " $NF }'

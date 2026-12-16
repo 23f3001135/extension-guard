@@ -81,9 +81,9 @@ Said here rather than discovered later:
   document support. Custom installations and incomplete registrations can be
   missed. The list describes policy coverage, not active extension behavior.
   **Auto-quit unsupported browsers** requests a normal quit for matching apps
-  in your login session when enabled and on subsequent launches, including
+  in your login session when enabled and checks every second for new or reopened apps, including
   launches from other locations. This can include Safari, Arc and other
-  browsers outside Guard’s policies. Apps can delay or decline quitting.
+  browsers outside Guard’s policies. Apps can delay or decline quitting. Guard waits ten seconds between quit requests to the same running instance.
   Keep the status window open or minimized. Closing it ends the observer,
   which starts off each session and operates independently of daemon pause.
   Guard does not prevent launches or force-quit processes.
