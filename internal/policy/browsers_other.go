@@ -1,8 +1,8 @@
-//go:build !windows
+//go:build !windows && !darwin
 
 package policy
 
-// Enumerating the installed browsers has no non-Windows implementation yet, and
+// Enumerating the installed browsers has no implementation on this platform yet, and
 // this returns nothing rather than a guess.
 //
 // The Linux equivalent exists - the .desktop files under /usr/share/applications

@@ -31,12 +31,12 @@ import (
 
 // App is the object Wails binds to the page.
 type App struct {
-	ctx      context.Context
-	safariMu sync.Mutex
-	safariOn bool
-	cfgMu    sync.Mutex
-	cfg      policy.Config
-	cfgPath  string
+	ctx           context.Context
+	browserQuitMu sync.Mutex
+	browserQuitOn bool
+	cfgMu         sync.Mutex
+	cfg           policy.Config
+	cfgPath       string
 }
 
 // Status is everything the window shows, in one round trip.
@@ -68,11 +68,11 @@ type Status struct {
 
 	// BlockUnsupported is the toggle, and Unmanaged is what it governs: the
 	// browsers on this machine that carry none of the locked extensions.
-	BlockUnsupported bool           `json:"blockUnsupported"`
-	Unmanaged        []UnmanagedRow `json:"unmanaged"`
-	CanBlockBrowsers bool           `json:"canBlockBrowsers"`
-	SafariAvailable  bool           `json:"safariAvailable"`
-	SafariOn         bool           `json:"safariOn"`
+	BlockUnsupported     bool           `json:"blockUnsupported"`
+	Unmanaged            []UnmanagedRow `json:"unmanaged"`
+	CanBlockBrowsers     bool           `json:"canBlockBrowsers"`
+	BrowserQuitAvailable bool           `json:"browserQuitAvailable"`
+	BrowserQuitOn        bool           `json:"browserQuitOn"`
 	// UnmanagedScanned reports whether the machine could be scanned at all. On a
 	// machine the guard never looked at, "no browser is unreachable" would be
 	// reassurance the window made up.
@@ -178,21 +178,21 @@ func (a *App) GetStatus() Status {
 	pause := scm.Paused()
 	_, hasPw := scm.GetPasswordHash()
 	st := Status{
-		ServiceRunning:      scm.IsRunning(guardsvc.ServiceName),
-		Disabled:            pause.Paused,
-		PausedUntil:         pausedUntilLabel(pause),
-		HasPassword:         hasPw,
-		Version:             buildinfo.Version,
-		Extensions:          extensionRows(cfg, verify, policy.Verify),
-		Browsers:            browsers,
-		BlockUnsupported:    policy.BrowserBlockingSupported() && cfg.BlockUnsupported,
-		CanBlockBrowsers:    policy.BrowserBlockingSupported(),
-		SafariAvailable:     safariAvailable,
-		SafariOn:            a.safariEnabled(),
-		Unmanaged:           unmanaged,
-		UnmanagedScanned:    policy.BrowserScanSupported(),
-		PrivateBrowsing:     cfg.Hardened().PrivateBrowsing,
-		PrivateBrowsingOpen: cfg.PrivateBrowsingOpen(),
+		ServiceRunning:       scm.IsRunning(guardsvc.ServiceName),
+		Disabled:             pause.Paused,
+		PausedUntil:          pausedUntilLabel(pause),
+		HasPassword:          hasPw,
+		Version:              buildinfo.Version,
+		Extensions:           extensionRows(cfg, verify, policy.Verify),
+		Browsers:             browsers,
+		BlockUnsupported:     policy.BrowserBlockingSupported() && cfg.BlockUnsupported,
+		CanBlockBrowsers:     policy.BrowserBlockingSupported(),
+		BrowserQuitAvailable: browserQuitAvailable,
+		BrowserQuitOn:        a.browserQuitEnabled(),
+		Unmanaged:            unmanaged,
+		UnmanagedScanned:     policy.BrowserScanSupported(),
+		PrivateBrowsing:      cfg.Hardened().PrivateBrowsing,
+		PrivateBrowsingOpen:  cfg.PrivateBrowsingOpen(),
 	}
 	st.Protected, st.Summary, st.Detail = verdict(st, lockedBrowsers, presentBrowsers)
 	return st
@@ -263,11 +263,7 @@ func verdict(s Status, locked, present int) (bool, string, string) {
 	// Locked everywhere it can be - now the two holes beside it.
 	var holes []string
 	if runtime.GOOS == "darwin" && !s.UnmanagedScanned {
-		if s.SafariOn {
-			holes = append(holes, "Safari can delay a quit request")
-		} else {
-			holes = append(holes, "Safari is outside Guard’s extension policies")
-		}
+		holes = append(holes, "other browsers could not be checked")
 	}
 	if s.PrivateBrowsingOpen {
 		holes = append(holes, "private windows carry none of them")
@@ -278,7 +274,9 @@ func verdict(s Status, locked, present int) (bool, string, string) {
 			loose++
 		}
 	}
-	if loose > 0 {
+	if loose > 0 && s.BrowserQuitOn {
+		holes = append(holes, "other browsers can delay quit requests")
+	} else if loose > 0 {
 		word := "browser carries"
 		if loose > 1 {
 			word = "browsers carry"
@@ -320,22 +318,22 @@ func (a *App) SetBlockUnsupported(on bool, password string) ActionResult {
 	return a.execGuard(append(args, verb), msg)
 }
 
-func (a *App) safariEnabled() bool {
-	a.safariMu.Lock()
-	defer a.safariMu.Unlock()
-	return a.safariOn
+func (a *App) browserQuitEnabled() bool {
+	a.browserQuitMu.Lock()
+	defer a.browserQuitMu.Unlock()
+	return a.browserQuitOn
 }
 
-// SetSafariAutoQuit controls a session-only observer in the status window.
-func (a *App) SetSafariAutoQuit(on bool) ActionResult {
-	if !safariAvailable {
-		return ActionResult{Message: "Safari auto-quit is unavailable on this platform."}
+// SetBrowserAutoQuit controls a session-only observer in the status window.
+func (a *App) SetBrowserAutoQuit(on bool) ActionResult {
+	if !browserQuitAvailable {
+		return ActionResult{Message: "Browser auto-quit is unavailable on this platform."}
 	}
-	a.safariMu.Lock()
-	defer a.safariMu.Unlock()
-	a.safariOn = watchSafari(on)
-	if a.safariOn != on {
-		return ActionResult{Message: "Could not change Safari auto-quit."}
+	a.browserQuitMu.Lock()
+	defer a.browserQuitMu.Unlock()
+	a.browserQuitOn = watchBrowserQuit(on)
+	if a.browserQuitOn != on {
+		return ActionResult{Message: "Could not change Browser auto-quit."}
 	}
 	return ActionResult{OK: true}
 }

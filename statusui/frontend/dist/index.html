@@ -567,9 +567,11 @@
     // The two settings.
     const loose = (s.unmanaged || []).filter(function (u) { return !u.blocked; });
     const sub = $('unmanaged-sub');
-    if (s.safariAvailable) {
-      $('unmanaged-label').textContent = 'Automatically quit Safari';
-      sub.textContent = 'Asks Safari to quit now and on launch while Guard’s window is open or minimized. Safari can delay quitting.';
+    if (s.browserQuitAvailable) {
+      $('unmanaged-label').textContent = 'Auto-quit unsupported browsers';
+      const names = loose.map(function (u) { return u.label; }).join(', ');
+      sub.textContent = (names || 'No unsupported browsers detected') +
+        '. Requests a normal quit now and on launch while Guard is open or minimized.';
       sub.className = 'sub';
     } else if (!s.canBlockBrowsers) {
       sub.textContent = 'Browser blocking is unavailable on this platform.';
@@ -588,8 +590,8 @@
       sub.textContent = (s.unmanaged || []).map(function (u) { return u.label; }).join(', ') + ' blocked.';
       sub.className = 'sub';
     }
-    $('tg-browsers').disabled = !s.safariAvailable && !s.canBlockBrowsers;
-    setToggle($('tg-browsers'), s.safariAvailable ? s.safariOn : s.canBlockBrowsers && s.blockUnsupported);
+    $('tg-browsers').disabled = !s.browserQuitAvailable && !s.canBlockBrowsers;
+    setToggle($('tg-browsers'), s.browserQuitAvailable ? s.browserQuitOn : s.canBlockBrowsers && s.blockUnsupported);
 
     const psub = $('private-sub');
     if (s.privateBrowsingOpen) {
@@ -652,9 +654,9 @@
 
   $('tg-browsers').addEventListener('click', async function () {
     if (!bound() || !current) { return; }
-    if (current.safariAvailable) {
+    if (current.browserQuitAvailable) {
       this.disabled = true;
-      try { report(await window.go.main.App.SetSafariAutoQuit(!current.safariOn)); }
+      try { report(await window.go.main.App.SetBrowserAutoQuit(!current.browserQuitOn)); }
       catch (e) { setMsg(String(e), 'bad'); }
       await refresh();
       return;

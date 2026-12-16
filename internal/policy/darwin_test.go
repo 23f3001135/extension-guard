@@ -724,3 +724,45 @@ func TestMacConfigRepairReplacesASymlink(t *testing.T) {
 		}
 	}
 }
+
+func TestMacBrowserInventoryAndQuitSelection(t *testing.T) {
+	apps := safeMac(t)
+	for _, tc := range []struct {
+		name, id string
+		quit     bool
+	}{
+		{"Safari", "com.apple.Safari", true},
+		{"Example Browser", "org.example.browser", true},
+		{"Chrome", "com.google.Chrome", false},
+		{"ChatGPT", "com.openai.codex", false},
+		{"Firefox", firefoxDomain, false},
+		{"Link Helper", "org.example.helper", false},
+	} {
+		bundle := filepath.Join(apps, tc.name+".app")
+		contents := filepath.Join(bundle, "Contents")
+		if err := os.MkdirAll(contents, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		info := map[string]any{
+			"CFBundleIdentifier": tc.id,
+			"CFBundleExecutable": tc.name,
+			"CFBundleURLTypes":   []any{map[string]any{"CFBundleURLSchemes": []any{"HTTP", "https"}}},
+		}
+		if tc.name != "Link Helper" {
+			info["CFBundleDocumentTypes"] = []any{map[string]any{"LSItemContentTypes": []any{"public.html"}}}
+		}
+		data, err := encodePlist(info)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(contents, "Info.plist"), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if ShouldQuitBrowser(bundle, tc.id) != tc.quit || ShouldQuitBrowser(bundle, "wrong.id") {
+			t.Errorf("incorrect quit selection for %s", tc.name)
+		}
+	}
+	if got := UnmanagedBrowsers(); len(got) != 2 || got[0].Name != "Example Browser" || got[1].Name != "Safari" {
+		t.Fatalf("unexpected unsupported browsers: %+v", got)
+	}
+}

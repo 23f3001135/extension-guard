@@ -75,16 +75,18 @@ under it. That happens only when something actually changed.
 
 Said here rather than discovered later:
 
-- **Safari.** Turn on **Automatically quit Safari** to request a normal quit
-  immediately and whenever Safari launches in your login session. Keep the
-  status window open or minimized. Closing the app ends the observer, and the
-  switch starts off each time. Safari can briefly open or delay quitting for a
-  prompt. This control is independent of daemon pause and extension settings.
-  It does not deny launches or enforce Safari extension policy.
-- **Unreachable-browser blocking** generally, for the same reason: the Windows
-  mechanism (Image File Execution Options) has no counterpart here. The status
-  window disables the general browser-blocking switch on macOS. The
-  `guard browsers` inventory remains Windows-only.
+- **Unsupported browsers.** Run `guard browsers` to list applications in
+  `/Applications` and users’ `~/Applications` folders. Guard recognizes managed
+  policy domains and looks for other apps declaring HTTP, HTTPS and HTML
+  document support. Custom installations and incomplete registrations can be
+  missed. The list describes policy coverage, not active extension behavior.
+  **Auto-quit unsupported browsers** requests a normal quit for matching apps
+  in your login session when enabled and on subsequent launches, including
+  launches from other locations. This can include Safari, Arc and other
+  browsers outside Guard’s policies. Apps can delay or decline quitting.
+  Keep the status window open or minimized. Closing it ends the observer,
+  which starts off each session and operates independently of daemon pause.
+  Guard does not prevent launches or force-quit processes.
 - **A window after a restart.** Between macOS clearing the managed directory and
   the daemon rewriting it there is a gap of seconds at boot. A Chromium browser
   launched inside it starts without the policy and picks it up when the policy

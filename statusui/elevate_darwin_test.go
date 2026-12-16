@@ -196,11 +196,11 @@ func TestMacBrowserBlockingCannotReportSuccess(t *testing.T) {
 	}
 }
 
-// TestMacStatusNamesSafari checks that the all-clear excludes an unmanaged Mac.
-func TestMacStatusNamesSafari(t *testing.T) {
+// TestMacStatusReportsUnavailableScan checks that the all-clear excludes an unmanaged Mac.
+func TestMacStatusReportsUnavailableScan(t *testing.T) {
 	ok, _, detail := verdict(Status{ServiceRunning: true}, 1, 1)
-	if ok || !strings.Contains(detail, "Safari") {
-		t.Fatalf("status hid the Safari gap: %q", detail)
+	if ok || !strings.Contains(detail, "could not be checked") {
+		t.Fatalf("status hid the missing scan: %q", detail)
 	}
 }
 

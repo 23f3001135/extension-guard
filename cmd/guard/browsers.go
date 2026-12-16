@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 
 	"github.com/codepurse/extension-guard/internal/policy"
@@ -37,6 +38,18 @@ func browsersCmd(cfg policy.Config) {
 	}
 
 	found := policy.RegisteredBrowsers()
+	if runtime.GOOS == "darwin" {
+		fmt.Printf("  %-34s %-12s %s\n", "browser", "policy", "executable")
+		for _, browser := range found {
+			state := "unsupported"
+			if browser.Managed() {
+				state = "managed"
+			}
+			fmt.Printf("  %-34s %-12s %s\n", truncate(browser.Label(), 34), state, browser.Exe)
+		}
+		fmt.Println("Checked application folders. The status app can request unsupported browsers to quit during your session.")
+		return
+	}
 	if len(found) == 0 {
 		fmt.Println("no registered browsers found on this machine")
 		fmt.Println("(a browser that registers nothing - an unpacked portable copy - would not appear here either)")
@@ -133,6 +146,12 @@ func browsersCmd(cfg policy.Config) {
 // all-clear or a warning about every machine the guard has never looked at.
 func unmanagedBrowserWarning(cfg policy.Config) string {
 	if !policy.BrowserScanSupported() {
+		return ""
+	}
+	if runtime.GOOS == "darwin" {
+		if names := labelsOf(policy.UnmanagedBrowsers()); len(names) > 0 {
+			return "Browsers outside Guard’s extension policies: " + strings.Join(names, ", ")
+		}
 		return ""
 	}
 	return browserWarningFor(cfg.UnblockedBrowsers(), cfg.VanishedBrowsers())
