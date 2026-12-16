@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -115,7 +116,7 @@ func TestApplyLocksEveryBrowserAndVerifyAgrees(t *testing.T) {
 	if err := Apply(cfg); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
-	for _, k := range []Kind{Chrome, Edge, Brave, Firefox} {
+	for _, k := range []Kind{Chrome, Edge, Brave, ChatGPT, Firefox} {
 		if s := statusOf(t, Verify(cfg), k); !s.Locked {
 			t.Errorf("%s is not locked after apply: %+v", k, s)
 		}
@@ -213,7 +214,7 @@ func TestApplyRecoversFromTheManagedDirectoryBeingCleared(t *testing.T) {
 	if err := os.RemoveAll(managedPrefsDir); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []Kind{Chrome, Edge, Brave, Firefox} {
+	for _, k := range []Kind{Chrome, Edge, Brave, ChatGPT, Firefox} {
 		if s := statusOf(t, Verify(cfg), k); s.Locked {
 			t.Errorf("%s reads as locked with the managed directory gone", k)
 		}
@@ -221,7 +222,7 @@ func TestApplyRecoversFromTheManagedDirectoryBeingCleared(t *testing.T) {
 	if err := Apply(cfg); err != nil {
 		t.Fatalf("re-apply: %v", err)
 	}
-	for _, k := range []Kind{Chrome, Edge, Brave, Firefox} {
+	for _, k := range []Kind{Chrome, Edge, Brave, ChatGPT, Firefox} {
 		if s := statusOf(t, Verify(cfg), k); !s.Locked {
 			t.Errorf("%s was not restored: %+v", k, s)
 		}
@@ -500,8 +501,77 @@ func TestDetectBrowsersLooksForBundles(t *testing.T) {
 	if !got[Chrome] {
 		t.Error("chrome's bundle is there and it was not detected")
 	}
-	if got[Edge] || got[Brave] || got[Firefox] {
+	if got[Edge] || got[Brave] || got[ChatGPT] || got[Firefox] {
 		t.Errorf("browsers detected that are not installed: %v", got)
+	}
+}
+
+func TestChatGPTRepairIsIndependentOfChrome(t *testing.T) {
+	safeMac(t)
+	cfg := testConfig()
+	if err := Apply(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(chromiumPrefsPath(ChatGPT)); err != nil {
+		t.Fatal(err)
+	}
+	status := Verify(cfg)
+	if statusOf(t, status, ChatGPT).Locked || !statusOf(t, status, Chrome).Locked {
+		t.Fatal("ChatGPT and Chrome must verify their own preference domains")
+	}
+	if err := Apply(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if !statusOf(t, Verify(cfg), ChatGPT).Locked {
+		t.Fatal("missing ChatGPT policy was not restored")
+	}
+}
+
+func TestChatGPTUsesChromeTargetInItsOwnManagedDomain(t *testing.T) {
+	apps := safeMac(t)
+	writeBundle(t, apps, "Other.app", "ChatGPT", "com.example.other")
+	writeBundle(t, apps, "WrongDomain.app", "WrongDomain", "com.openai.codex")
+	writeBundle(t, apps, "ChatGPT.app", "", "com.openai.chat")
+	if DetectBrowsers()[ChatGPT] {
+		t.Fatal("the legacy ChatGPT app was detected as a Chromium browser")
+	}
+	if _, ok := geckoKindsFound()["wrongdomain"]; ok {
+		t.Fatal("a Gecko fork was allowed to claim the ChatGPT preference domain")
+	}
+	writeBundle(t, apps, "ChatGPT.app", "", "com.openai.codex")
+
+	cfg := testConfig()
+	if err := Apply(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if s := statusOf(t, Verify(cfg), ChatGPT); !s.Installed || !s.Locked {
+		t.Fatalf("ChatGPT status after apply: %+v", s)
+	}
+	path := filepath.Join(managedPrefsDir, "com.openai.codex.plist")
+	if !slices.Contains(WatchedFiles(), path) {
+		t.Fatal("ChatGPT managed preferences are missing from the watcher")
+	}
+	want := []string{extA + ";https://clients2.google.com/service/update2/crx"}
+	if got := forcelist(peekPrefs(path)); !reflect.DeepEqual(got, want) {
+		t.Fatalf("ChatGPT forcelist is %v, want %v", got, want)
+	}
+	if _, err := updatePrefs(path, func(doc map[string]any) {
+		doc["PasswordManagerEnabled"] = false
+		setForcelist(doc, []string{extZ + crx}, nil)
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg.Extensions[0].Disabled = true
+	if err := Apply(cfg); err != nil {
+		t.Fatal(err)
+	}
+	doc := peekPrefs(path)
+	if got := forcelist(doc); !reflect.DeepEqual(got, []string{extZ + crx}) {
+		t.Errorf("ChatGPT forcelist after disabling the extension: %v", got)
+	}
+	if doc["PasswordManagerEnabled"] != false {
+		t.Error("reconciling the forcelist changed an unrelated policy")
 	}
 }
 

@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -19,13 +21,21 @@ const (
 	Chrome  Kind = "chrome"
 	Edge    Kind = "edge"
 	Brave   Kind = "brave"
+	ChatGPT Kind = "chatgpt"
 	Firefox Kind = "firefox"
 	Zen     Kind = "zen"
 )
 
-// ChromiumKinds are the Chromium-based browsers that share the
-// ExtensionInstallForcelist policy mechanism.
+// ChromiumKinds lists the Chromium browsers managed across platforms.
 var ChromiumKinds = []Kind{Chrome, Edge, Brave}
+
+// extensionChromiumKinds includes platform-specific force-install targets.
+func extensionChromiumKinds() []Kind {
+	if runtime.GOOS == "darwin" {
+		return slices.Concat(ChromiumKinds, []Kind{ChatGPT})
+	}
+	return ChromiumKinds
+}
 
 // GeckoKinds are the Firefox-family browsers the guard knows by name, which
 // share Mozilla's policy engine: ExtensionSettings to force-install,
@@ -61,9 +71,10 @@ var GeckoKinds = []Kind{Firefox, Zen}
 // package's own lists - which is what the append(append([]Kind{}, ...)) this
 // replaced was spelling out at every call site.
 func AllKinds() []Kind {
+	chromium := extensionChromiumKinds()
 	gecko := geckoBrowsers()
-	out := make([]Kind, 0, len(ChromiumKinds)+len(gecko))
-	out = append(out, ChromiumKinds...)
+	out := make([]Kind, 0, len(chromium)+len(gecko))
+	out = append(out, chromium...)
 	return append(out, geckoKinds(gecko)...)
 }
 
@@ -115,6 +126,8 @@ type Extension struct {
 
 // Target returns the extension's target for a browser kind.
 //
+// ChatGPT's built-in browser uses the Chrome extension ID and update URL.
+//
 // Zen shares Firefox's target rather than having a field of its own, and that is
 // a fact about the browser rather than a shortcut: a Zen install takes its
 // add-ons from addons.mozilla.org, under the same add-on id and from the same
@@ -125,7 +138,7 @@ type Extension struct {
 // after it, for a value that is already there.
 func (e Extension) Target(k Kind) Target {
 	switch k {
-	case Chrome:
+	case Chrome, ChatGPT:
 		return e.Chrome
 	case Edge:
 		return e.Edge
@@ -138,14 +151,14 @@ func (e Extension) Target(k Kind) Target {
 }
 
 // setTarget replaces the extension's target for a browser kind. It is the
-// inverse of Target and shares its one asymmetry: Zen writes through to the
-// Firefox field, because that is the field Zen reads from.
+// inverse of Target. Zen writes through to the Firefox field, and ChatGPT
+// writes through to the Chrome field.
 //
 // Only catalog adoption uses this - every other change to a target is somebody
 // editing the config and committing it. See AdoptCatalog.
 func (e *Extension) setTarget(k Kind, t Target) {
 	switch k {
-	case Chrome:
+	case Chrome, ChatGPT:
 		e.Chrome = t
 	case Edge:
 		e.Edge = t

@@ -73,7 +73,13 @@ type Sweeper interface {
 type Set []Enforcer
 
 // Default is the set the guard runs. New backends are added here.
-func Default() Set { return Set{Extensions{}, Hardening{}, Browsers{}} }
+func Default() Set {
+	backends := Set{Extensions{}, Hardening{}}
+	if policy.BrowserBlockingSupported() {
+		backends = append(backends, Browsers{})
+	}
+	return backends
+}
 
 // Apply applies every enforcer, joining any errors. It deliberately does not
 // stop at the first failure: one backend failing (a browser policy key that

@@ -85,6 +85,9 @@ func ApplyBrowserBlocks(cfg Config) error {
 	return syncBrowserBlocks(want)
 }
 
+// BrowserBlockingSupported reports whether Guard can block browser executables.
+func BrowserBlockingSupported() bool { return true }
+
 // RemoveBrowserBlocks clears every launch block the guard owns, whatever the
 // config says. Used on an authorized teardown and at the start of a pause: a
 // pause has to hand the browsers back, or protection being off would not be off.

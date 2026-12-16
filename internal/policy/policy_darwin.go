@@ -22,7 +22,7 @@ import (
 // property list named after its bundle identifier. Which directory that list is
 // in decides what it is worth, and the two families differ:
 //
-//   - Chromium (Chrome, Edge, Brave) accepts ExtensionInstallForcelist only as a
+//   - Chromium browsers accept ExtensionInstallForcelist only as a
 //     *mandatory* policy, and on a Mac mandatory means forced: a value in
 //     /Library/Managed Preferences. The same key in /Library/Preferences is read
 //     as a recommendation, and a recommended forcelist is ignored.
@@ -64,9 +64,10 @@ const firefoxDomain = "org.mozilla.firefox"
 // chromiumDomain is each Chromium browser's preference domain, which is its
 // bundle identifier.
 var chromiumDomain = map[Kind]string{
-	Chrome: "com.google.Chrome",
-	Edge:   "com.microsoft.Edge",
-	Brave:  "com.brave.Browser",
+	Chrome:  "com.google.Chrome",
+	Edge:    "com.microsoft.Edge",
+	Brave:   "com.brave.Browser",
+	ChatGPT: "com.openai.codex",
 }
 
 // macAppNames is the application bundle that says each built-in browser is
@@ -76,6 +77,7 @@ var macAppNames = map[Kind][]string{
 	Chrome:  {"Google Chrome.app"},
 	Edge:    {"Microsoft Edge.app"},
 	Brave:   {"Brave Browser.app"},
+	ChatGPT: {"ChatGPT.app", "Codex.app"},
 	Firefox: {"Firefox.app"},
 }
 
@@ -98,7 +100,7 @@ func geckoPrefsPaths(g GeckoBrowser) []string {
 // as much a change as one being edited.
 func WatchedFiles() []string {
 	var out []string
-	for _, k := range ChromiumKinds {
+	for _, k := range extensionChromiumKinds() {
 		out = append(out, chromiumPrefsPath(k))
 	}
 	for _, g := range geckoBrowsers() {
@@ -306,7 +308,7 @@ func (r *reconciler) finish() error {
 // for a browser that is not installed is harmless. Requires root.
 func Apply(cfg Config) error {
 	var r reconciler
-	for _, k := range ChromiumKinds {
+	for _, k := range extensionChromiumKinds() {
 		want := chromiumForcelistValues(cfg.Targets(k))
 		drop := chromiumIDs(cfg.InactiveTargets(k))
 		r.update(string(k), chromiumPrefsPath(k), func(doc map[string]any) {
@@ -332,7 +334,7 @@ func Apply(cfg Config) error {
 // enabled or not, and leaves every entry it does not name where it was.
 func Remove(cfg Config) error {
 	var r reconciler
-	for _, k := range ChromiumKinds {
+	for _, k := range extensionChromiumKinds() {
 		drop := chromiumIDs(append(cfg.Targets(k), cfg.InactiveTargets(k)...))
 		r.update(string(k), chromiumPrefsPath(k), func(doc map[string]any) {
 			setForcelist(doc, nil, drop)
@@ -353,9 +355,10 @@ func Remove(cfg Config) error {
 // every extension configured for it is force-installed.
 func Verify(cfg Config) []Status {
 	installed := DetectBrowsers()
+	chromium := extensionChromiumKinds()
 	gecko := geckoBrowsers()
-	out := make([]Status, 0, len(ChromiumKinds)+len(gecko))
-	for _, k := range ChromiumKinds {
+	out := make([]Status, 0, len(chromium)+len(gecko))
+	for _, k := range chromium {
 		targets := cfg.Targets(k)
 		s := Status{Kind: k, Installed: installed[k]}
 		wants := chromiumForcelistValues(targets)
@@ -404,9 +407,19 @@ func DetectBrowsers() map[Kind]bool {
 		out[k] = false
 		for _, name := range macAppNames[k] {
 			for _, dir := range dirs {
-				if info, err := os.Stat(filepath.Join(dir, name)); err == nil && info.IsDir() {
-					out[k] = true
+				bundle := filepath.Join(dir, name)
+				info, err := os.Stat(bundle)
+				if err != nil || !info.IsDir() {
+					continue
 				}
+				// The older ChatGPT app can have the same name without the built-in browser.
+				if k == ChatGPT {
+					metadata, err := readInfoPlist(filepath.Join(bundle, "Contents", "Info.plist"))
+					if err != nil || metadata["CFBundleIdentifier"] != chromiumDomain[ChatGPT] {
+						continue
+					}
+				}
+				out[k] = true
 			}
 		}
 	}

@@ -64,7 +64,7 @@
      down the side of a screen this small is most of a column of chrome for
      nothing. The one list that can outgrow its space scrolls inside itself
      instead; see #ext-card. */
-  main { flex: 1; overflow: hidden; display: flex; flex-direction: column; padding: 4px 22px 30px; }
+  main { flex: 1; overflow-y: auto; display: flex; flex-direction: column; padding: 4px 22px 30px; }
 
   /* ---- the orb ----
      The canvas draws the sphere; everything here is the frame around it. The
@@ -198,10 +198,11 @@
   <div class="card">
     <div class="row">
       <div class="body">
-        <div class="lbl">Block browsers we cannot reach</div>
+        <div class="lbl" id="unmanaged-label">Block browsers we cannot reach</div>
         <div class="sub" id="unmanaged-sub"></div>
+        <button class="link sub" id="safari-screen-time" type="button" hidden>Open Safari restrictions</button>
       </div>
-      <button class="toggle" id="tg-browsers" role="switch" aria-checked="false"></button>
+      <button class="toggle" id="tg-browsers" role="switch" aria-labelledby="unmanaged-label" aria-describedby="unmanaged-sub" aria-checked="false" disabled></button>
     </div>
     <div class="row">
       <div class="body">
@@ -549,8 +550,9 @@
 
       const pill = document.createElement('span');
       const on = !!e.enabled;
-      pill.className = 'pill ' + (on ? 'on' : 'off');
-      pill.textContent = on ? 'Locked' : 'Off';
+      const locked = e.total > 0 && e.locked === e.total;
+      pill.className = 'pill' + (!on ? ' off' : locked ? ' on' : '');
+      pill.textContent = !on ? 'Off' : locked ? 'Locked' : e.total ? 'Pending' : 'Enabled';
       row.appendChild(pill);
 
       const tg = document.createElement('button');
@@ -566,7 +568,13 @@
     // The two settings.
     const loose = (s.unmanaged || []).filter(function (u) { return !u.blocked; });
     const sub = $('unmanaged-sub');
-    if (!s.unmanagedScanned) {
+    if (s.safariScreenTime) {
+      sub.textContent = 'For Safari, use Screen Time → Content & Privacy → App & Feature Restrictions.';
+      sub.className = 'sub';
+    } else if (!s.canBlockBrowsers) {
+      sub.textContent = 'Browser blocking is unavailable on this platform.';
+      sub.className = 'sub';
+    } else if (!s.unmanagedScanned) {
       sub.textContent = 'This machine could not be scanned for other browsers.';
       sub.className = 'sub';
     } else if (!(s.unmanaged || []).length) {
@@ -580,7 +588,9 @@
       sub.textContent = (s.unmanaged || []).map(function (u) { return u.label; }).join(', ') + ' blocked.';
       sub.className = 'sub';
     }
-    setToggle($('tg-browsers'), !!s.blockUnsupported);
+    $('safari-screen-time').hidden = !s.safariScreenTime;
+    $('tg-browsers').disabled = !s.canBlockBrowsers;
+    setToggle($('tg-browsers'), !!s.canBlockBrowsers && !!s.blockUnsupported);
 
     const psub = $('private-sub');
     if (s.privateBrowsingOpen) {
@@ -642,11 +652,18 @@
   }
 
   $('tg-browsers').addEventListener('click', function () {
+    if (!bound() || !current.canBlockBrowsers) { return; }
     const on = !current.blockUnsupported;
     guarded(on,
       'Let other browsers run?',
       'A browser the guard cannot reach carries none of the locked extensions.',
       function (pw) { return window.go.main.App.SetBlockUnsupported(on, pw); });
+  });
+
+  $('safari-screen-time').addEventListener('click', async function () {
+    if (!bound() || !current.safariScreenTime) { return; }
+    try { report(await window.go.main.App.OpenSafariScreenTime()); }
+    catch (e) { setMsg(String(e), 'bad'); }
   });
 
   $('tg-private').addEventListener('click', function () {

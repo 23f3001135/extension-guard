@@ -18,6 +18,7 @@ list named after its bundle identifier.
 | Chrome | `com.google.Chrome.plist` | `/Library/Managed Preferences` |
 | Edge | `com.microsoft.Edge.plist` | `/Library/Managed Preferences` |
 | Brave | `com.brave.Browser.plist` | `/Library/Managed Preferences` |
+| ChatGPT desktop built-in browser | `com.openai.codex.plist` | `/Library/Managed Preferences` |
 | Firefox | `org.mozilla.firefox.plist` | both that and `/Library/Preferences` |
 | A Firefox fork | `<its bundle identifier>.plist` | both |
 
@@ -26,6 +27,12 @@ as a *mandatory* policy, and on a Mac mandatory means a forced preference - a
 value in `/Library/Managed Preferences`. The same key written with `defaults
 write` into `/Library/Preferences` is read as a recommendation, and a recommended
 forcelist is ignored.
+
+**ChatGPT desktop uses the Chrome extension targets.** Existing configs supply
+the extension IDs and update URLs from their `chrome` entries. Guard manages
+`ExtensionInstallForcelist` for the built-in browser. See
+[OpenAI's desktop browser policies](https://learn.chatgpt.com/docs/enterprise/desktop-browser-policies)
+for browser version and policy support.
 
 **The Firefox family is written twice.** Mozilla's engine reads policies from
 wherever CFPreferences finds them once `EnterprisePoliciesEnabled` is true. The
@@ -68,15 +75,16 @@ under it. That happens only when something actually changed.
 
 Said here rather than discovered later:
 
-- **Safari.** It is on every Mac, it cannot be removed, and none of this reaches
-  it - the extensions are Chromium and Firefox extensions, and Safari takes
-  policy only from MDM or Screen Time. On Windows the guard can block a browser
-  it cannot reach; on macOS it cannot yet, and `guard browsers` says "not
-  checked" rather than reporting a clean machine. **Until that exists, a locked
-  extension on a Mac can be sidestepped by opening Safari.** Screen Time's app
-  limits are the stopgap.
+- **Safari.** Use **Open Safari restrictions** in the status window to open
+  Screen Time. In **Content & Privacy → App & Feature Restrictions**, turn off
+  **Safari** where available. On macOS versions without that switch, use
+  **App Limits** for Safari and enable **Block at End of Limit**. macOS manages
+  these settings separately from Guard.
+  [Apple's Screen Time guide](https://support.apple.com/guide/mac-help/mchl3a19a9e7/mac)
 - **Unreachable-browser blocking** generally, for the same reason: the Windows
-  mechanism (Image File Execution Options) has no counterpart here.
+  mechanism (Image File Execution Options) has no counterpart here. The status
+  window disables the general browser-blocking switch on macOS. The
+  `guard browsers` inventory remains Windows-only.
 - **A window after a restart.** Between macOS clearing the managed directory and
   the daemon rewriting it there is a gap of seconds at boot. A Chromium browser
   launched inside it starts without the policy and picks it up when the policy
@@ -158,6 +166,9 @@ After `install.sh`, with the browsers restarted:
 - `chrome://policy` (and `edge://policy`, `brave://policy`) should list
   `ExtensionInstallForcelist` at level **Mandatory**. If it reads
   **Recommended**, the value is being found outside the managed directory.
+- In ChatGPT desktop, open `chrome://policy` inside the built-in browser.
+  Reload policies, check that `ExtensionInstallForcelist` is **Mandatory**
+  and has no errors, then verify that the extension works in a tab.
 - `about:policies` in Firefox should list `ExtensionSettings` as active.
 - The extension's Remove button should be gone.
 - Restart the Mac and look again within the first minute.

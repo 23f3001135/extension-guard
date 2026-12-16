@@ -74,6 +74,9 @@ func main() {
 		must(err)
 		*password = value
 	}
+	if cmd == "block-browsers" && !policy.BrowserBlockingSupported() {
+		must(fmt.Errorf("browser blocking is only available on Windows"))
+	}
 	if runtime.GOOS == "darwin" && needsMacAdmin(cmd) {
 		if os.Geteuid() != 0 {
 			must(fmt.Errorf("%s requires administrator privileges", cmd))

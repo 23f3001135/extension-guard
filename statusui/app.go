@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -68,6 +69,8 @@ type Status struct {
 	// browsers on this machine that carry none of the locked extensions.
 	BlockUnsupported bool           `json:"blockUnsupported"`
 	Unmanaged        []UnmanagedRow `json:"unmanaged"`
+	CanBlockBrowsers bool           `json:"canBlockBrowsers"`
+	SafariScreenTime bool           `json:"safariScreenTime"`
 	// UnmanagedScanned reports whether the machine could be scanned at all. On a
 	// machine the guard never looked at, "no browser is unreachable" would be
 	// reassurance the window made up.
@@ -142,13 +145,7 @@ func (a *App) startup(ctx context.Context) { a.ctx = ctx }
 func (a *App) GetStatus() Status {
 	cfg := a.currentConfig()
 
-	installed := policy.DetectBrowsers()
 	verify := policy.Verify(cfg)
-
-	byKind := make(map[policy.Kind]policy.Status, len(verify))
-	for _, s := range verify {
-		byKind[s.Kind] = s
-	}
 
 	browsers := make([]BrowserRow, 0, len(verify))
 	lockedBrowsers, presentBrowsers := 0, 0
@@ -165,31 +162,6 @@ func (a *App) GetStatus() Status {
 			Locked:    s.Locked,
 			Detail:    s.Detail,
 		})
-	}
-
-	exts := make([]ExtensionRow, 0, len(cfg.Extensions))
-	for _, e := range cfg.Extensions {
-		row := ExtensionRow{
-			Name:    e.Name,
-			Label:   strings.TrimSpace(e.Label),
-			Enabled: !e.Disabled,
-		}
-		if row.Label == "" {
-			row.Label = e.Name
-		}
-		for _, k := range policy.AllKinds() {
-			// A browser only counts when it is here and the extension is published
-			// for it. Counting a browser with no store id would report a lock as
-			// missing that was never possible.
-			if !installed[k] || !hasTarget(e.Target(k)) {
-				continue
-			}
-			row.Total++
-			if s, ok := byKind[k]; ok && s.Locked {
-				row.Locked++
-			}
-		}
-		exts = append(exts, row)
 	}
 
 	unmanaged := make([]UnmanagedRow, 0)
@@ -209,9 +181,11 @@ func (a *App) GetStatus() Status {
 		PausedUntil:         pausedUntilLabel(pause),
 		HasPassword:         hasPw,
 		Version:             buildinfo.Version,
-		Extensions:          exts,
+		Extensions:          extensionRows(cfg, verify, policy.Verify),
 		Browsers:            browsers,
-		BlockUnsupported:    cfg.BlockUnsupported,
+		BlockUnsupported:    policy.BrowserBlockingSupported() && cfg.BlockUnsupported,
+		CanBlockBrowsers:    policy.BrowserBlockingSupported(),
+		SafariScreenTime:    runtime.GOOS == "darwin",
 		Unmanaged:           unmanaged,
 		UnmanagedScanned:    policy.BrowserScanSupported(),
 		PrivateBrowsing:     cfg.Hardened().PrivateBrowsing,
@@ -219,6 +193,34 @@ func (a *App) GetStatus() Status {
 	}
 	st.Protected, st.Summary, st.Detail = verdict(st, lockedBrowsers, presentBrowsers)
 	return st
+}
+
+func extensionRows(cfg policy.Config, browsers []policy.Status, verify func(policy.Config) []policy.Status) []ExtensionRow {
+	rows := make([]ExtensionRow, 0, len(cfg.Extensions))
+	for _, extension := range cfg.Extensions {
+		row := ExtensionRow{Name: extension.Name, Label: strings.TrimSpace(extension.Label), Enabled: !extension.Disabled}
+		if row.Label == "" {
+			row.Label = extension.Name
+		}
+		eligible := make(map[policy.Kind]bool, len(browsers))
+		for _, browser := range browsers {
+			if browser.Installed && hasTarget(extension.Target(browser.Kind)) {
+				eligible[browser.Kind] = true
+			}
+		}
+		row.Total = len(eligible)
+		if row.Enabled && row.Total > 0 {
+			// A browser can match one extension even if it is missing another.
+			for _, browser := range verify(policy.Config{Extensions: []policy.Extension{extension}}) {
+				if eligible[browser.Kind] && browser.Locked {
+					row.Locked++
+					delete(eligible, browser.Kind)
+				}
+			}
+		}
+		rows = append(rows, row)
+	}
+	return rows
 }
 
 // currentConfig refreshes and returns an immutable snapshot for a Wails call.
@@ -258,7 +260,7 @@ func verdict(s Status, locked, present int) (bool, string, string) {
 	// Locked everywhere it can be - now the two holes beside it.
 	var holes []string
 	if runtime.GOOS == "darwin" && !s.UnmanagedScanned {
-		holes = append(holes, "Safari remains available")
+		holes = append(holes, "Safari restrictions are managed in Screen Time")
 	}
 	if s.PrivateBrowsingOpen {
 		holes = append(holes, "private windows carry none of them")
@@ -289,6 +291,9 @@ func verdict(s Status, locked, present int) (bool, string, string) {
 // browser carrying none of the locked extensions - a way round every lock at once
 // - so it takes the password, which the elevated guard re-checks.
 func (a *App) SetBlockUnsupported(on bool, password string) ActionResult {
+	if !policy.BrowserBlockingSupported() {
+		return ActionResult{Message: "Browser blocking is only available on Windows."}
+	}
 	if a.currentConfig().BlockUnsupported == on {
 		return ActionResult{OK: true, Message: "Already " + blockedWord(on) + "."}
 	}
@@ -306,6 +311,18 @@ func (a *App) SetBlockUnsupported(on bool, password string) ActionResult {
 		verb, msg = "block-browsers", "Unsupported browsers are blocked."
 	}
 	return a.execGuard(append(args, verb), msg)
+}
+
+// OpenSafariScreenTime opens the pane where macOS manages Safari restrictions.
+func (a *App) OpenSafariScreenTime() ActionResult {
+	if runtime.GOOS != "darwin" {
+		return ActionResult{Message: "Safari Screen Time settings are available on macOS."}
+	}
+	const pane = "x-apple.systempreferences:com.apple.Screen-Time-Settings.extension"
+	if err := exec.Command("/usr/bin/open", pane).Run(); err != nil {
+		return ActionResult{Message: "Open System Settings and select Screen Time to restrict Safari."}
+	}
+	return ActionResult{OK: true}
 }
 
 // SetPrivateBrowsing pins private and guest windows off, or hands them back.

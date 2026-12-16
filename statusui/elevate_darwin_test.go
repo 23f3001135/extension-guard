@@ -187,6 +187,15 @@ func TestInstalledGuardPathRejectsMutableInputs(t *testing.T) {
 	}
 }
 
+func TestMacBrowserBlockingCannotReportSuccess(t *testing.T) {
+	app := &App{}
+	for _, on := range []bool{true, false} {
+		if result := app.SetBlockUnsupported(on, ""); result.OK {
+			t.Fatalf("unsupported blocking request returned success: %+v", result)
+		}
+	}
+}
+
 // TestMacStatusNamesSafari checks that the all-clear excludes an unmanaged Mac.
 func TestMacStatusNamesSafari(t *testing.T) {
 	ok, _, detail := verdict(Status{ServiceRunning: true}, 1, 1)

@@ -67,7 +67,7 @@ func readInfoPlist(path string) (map[string]any, error) {
 // scanGeckoBrowsers discovers trusted forks in a deterministic order.
 func scanGeckoBrowsers() []GeckoBrowser {
 	out := append([]GeckoBrowser(nil), builtinGecko...)
-	seen := map[Kind]bool{}
+	seen := map[Kind]bool{ChatGPT: true}
 	domains := map[string]bool{}
 	for _, b := range out {
 		seen[b.Kind] = true

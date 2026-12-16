@@ -9,6 +9,9 @@ import "errors"
 // let the status window report a hole as closed.
 var errWindowsOnly = errors.New("this is only implemented on Windows")
 
+// BrowserBlockingSupported reports whether Guard can block browser executables.
+func BrowserBlockingSupported() bool { return false }
+
 // Blocking a browser's executable is Windows-only. The mechanism is Image File
 // Execution Options, which has no equivalent here: the Linux port would need a
 // different one - a wrapper script, or a systemd unit - and inventing a stub that
