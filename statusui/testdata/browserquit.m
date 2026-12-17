@@ -19,6 +19,7 @@
 static NSArray *running;
 @interface TestWorkspace : NSObject
 + (instancetype)sharedWorkspace;
+- (NSNotificationCenter *)notificationCenter;
 - (NSArray *)runningApplications;
 @end
 @implementation TestWorkspace
@@ -27,6 +28,7 @@ static NSArray *running;
     if (!workspace) workspace = [TestWorkspace new];
     return workspace;
 }
+- (NSNotificationCenter *)notificationCenter { return NSNotificationCenter.defaultCenter; }
 - (NSArray *)runningApplications { return running; }
 @end
 
@@ -57,6 +59,19 @@ int main(void) {
         second.finishedLaunching = YES;
         tick();
         assert(second.requests == 1);
+        void (^activate)(void) = ^{
+            [NSNotificationCenter.defaultCenter
+                postNotificationName:NSWorkspaceDidActivateApplicationNotification
+                object:nil userInfo:@{NSWorkspaceApplicationKey: second}];
+        };
+        activate();
+        assert(second.requests == 2);
+        assert(!watchBrowserQuit(0));
+        activate();
+        assert(second.requests == 2);
+        assert(watchBrowserQuit(1));
+        activate();
+        assert(second.requests == 4);
         assert(!watchBrowserQuit(0));
         TestBrowser *third = [TestBrowser new];
         third.finishedLaunching = YES;

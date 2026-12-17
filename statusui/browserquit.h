@@ -6,6 +6,7 @@ extern int guardShouldQuit(char *path, char *identifier);
 // Run on the main queue so AppKit refreshes the list between checks. A
 // launch notification alone can arrive before the app is ready to quit.
 static NSTimer *browserTimer;
+static id activationObserver;
 static NSMapTable *lastQuit;
 static NSHashTable *excludedApps;
 
@@ -34,6 +35,10 @@ static int watchBrowserQuit(int enabled) {
     __block int active = 0;
     void (^update)(void) = ^{
         if (!enabled) {
+            if (activationObserver) {
+                [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:activationObserver];
+                activationObserver = nil;
+            }
             [browserTimer invalidate];
             browserTimer = nil;
             [lastQuit release];
@@ -47,6 +52,18 @@ static int watchBrowserQuit(int enabled) {
                 if (timer == browserTimer) checkBrowsers();
             }];
             [NSRunLoop.mainRunLoop addTimer:browserTimer forMode:NSRunLoopCommonModes];
+            // A new window can activate an existing process without a launch.
+            activationObserver = [NSWorkspace.sharedWorkspace.notificationCenter
+                addObserverForName:NSWorkspaceDidActivateApplicationNotification
+                object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+                    if (!browserTimer) return;
+                    NSRunningApplication *app = note.userInfo[NSWorkspaceApplicationKey];
+                    if (app) {
+                        [excludedApps removeObject:app];
+                        [lastQuit removeObjectForKey:app];
+                    }
+                    checkBrowsers();
+                }];
             checkBrowsers();
         }
         active = browserTimer.valid;

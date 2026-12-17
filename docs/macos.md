@@ -83,8 +83,8 @@ Said here rather than discovered later:
   **Auto-quit unsupported browsers** requests a normal quit for matching apps
   in your login session when enabled and checks every second for new or reopened apps, including
   launches from other locations. This can include Safari, Arc and other
-  browsers outside Guard’s policies. Apps can delay or decline quitting. Guard waits ten seconds between quit requests to the same running instance.
-  Keep the status window open or minimized. Closing it ends the observer,
+  browsers outside Guard’s policies. Apps can delay or decline quitting. Guard retries after ten seconds or immediately on activation.
+  While enabled, the status window’s close button minimizes Guard. Quitting Guard ends the observer,
   which starts off each session and operates independently of daemon pause.
   Guard does not prevent launches or force-quit processes.
 - **A window after a restart.** Between macOS clearing the managed directory and

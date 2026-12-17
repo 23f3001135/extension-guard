@@ -504,6 +504,7 @@
 
   function render(s) {
     current = s || {};
+    $('close').title = current.browserQuitOn ? 'Minimise to keep auto-quit running' : 'Close';
 
     const ring = $('ring'), mark = $('mark');
     let state = 'bad', glyph = '✕';
@@ -571,7 +572,7 @@
       $('unmanaged-label').textContent = 'Auto-quit unsupported browsers';
       const names = loose.map(function (u) { return u.label; }).join(', ');
       sub.textContent = (names || 'No unsupported browsers detected') +
-        '. Requests a normal quit now and on launch while Guard is open or minimized.';
+        '. Requests a normal quit on launch or activation. Closing minimizes Guard while enabled. Quitting Guard stops auto-quit.';
       sub.className = 'sub';
     } else if (!s.canBlockBrowsers) {
       sub.textContent = 'Browser blocking is unavailable on this platform.';
@@ -692,7 +693,9 @@
     if (window.runtime) { window.runtime.WindowMinimise(); }
   });
   $('close').addEventListener('click', function () {
-    if (window.runtime) { window.runtime.Quit(); }
+    if (!window.runtime) return;
+    if (current.browserQuitOn) window.runtime.WindowMinimise();
+    else window.runtime.Quit();
   });
 
   refresh();
